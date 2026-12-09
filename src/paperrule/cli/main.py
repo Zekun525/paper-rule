@@ -220,8 +220,12 @@ def sync_pull():
 
 
 @app.command("app")
-def app_server(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8765),
-               open_browser: bool = typer.Option(False, "--open")):
+def app_server(
+    host: str = typer.Option("127.0.0.1"),
+    port: int = typer.Option(8765),
+    open_browser: bool = typer.Option(False, "--open"),
+    memory: Path | None = typer.Option(None, "--memory"),  # noqa: B008
+):
     from threading import Thread
     from webbrowser import open as open_url
 
@@ -229,11 +233,13 @@ def app_server(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8
         raise typer.BadParameter("PaperRule only binds localhost in this release")
     from paperrule.api.app import create_app
 
-    application = create_app()
+    token_override = os.environ.get("PAPERRULE_OWNER_TOKEN") or os.environ.get("PRA_OWNER_TOKEN") or None
+    application = create_app(memory, owner_token=token_override)
     browser_host = "[::1]" if host == "::1" else host
     token = application.state.owner_auth.owner_token
     url = f"http://{browser_host}:{port}/#owner_token={token}"
     typer.echo(f"Open PaperRule: {url}")
+    typer.echo("Default mode: offline deterministic demo. Remote models require explicit per-task consent.")
     if not open_browser:
         uvicorn.run(application, host=host, port=port, reload=False, proxy_headers=False)
         return
@@ -245,6 +251,77 @@ def app_server(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8
                 Thread(target=open_url, args=(url,), daemon=True).start()
 
     DesktopServer(uvicorn.Config(application, host=host, port=port, proxy_headers=False)).run()
+
+
+@app.command("serve")
+def serve_alias(
+    host: str = typer.Option("127.0.0.1"),
+    port: int = typer.Option(8765),
+    open_browser: bool = typer.Option(False, "--open"),
+    memory: Path | None = typer.Option(None, "--memory"),  # noqa: B008
+):
+    """Alias for `paperrule app`."""
+    app_server(host=host, port=port, open_browser=open_browser, memory=memory)
+
+
+@app.command("team-demo")
+def team_demo(
+    output: Path = typer.Option(..., "--output"),  # noqa: B008
+    scenario: str = typer.Option("standard", "--scenario"),
+):
+    """Run the offline five-specialist demonstration without calling an external model."""
+    if scenario not in {"standard", "rework"}:
+        raise typer.BadParameter("Scenario must be 'standard' or 'rework'", param_hint="--scenario")
+    from paperrule.governance.service import Governance
+    from paperrule.studio.demo import load_demo
+    from paperrule.studio.models import TeamRequest
+    from paperrule.studio.runtime import TeamService
+    from paperrule.studio.storage import StudioStore
+
+    output.mkdir(parents=True, exist_ok=True)
+    mem_store = MemoryStore(output / "memory")
+    mem_store.initialize()
+    gov = Governance(mem_store)
+    studio_store = StudioStore(output / "studio.sqlite3")
+    sample = load_demo(mem_store, gov, studio_store, scenario=scenario)
+    team = TeamService(mem_store, studio_store)
+    result = team.run(team.create(TeamRequest(**sample["request"])).id)
+    (output / "team-demo.json").write_text(
+        json.dumps(result.public(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    summary = {
+        "status": result.status,
+        "scenario": scenario,
+        "expert_calls": len(result.calls),
+        "rounds": len(result.rounds),
+        "real_model_called": False,
+        "document_changed": studio_store.document(result.request.document_id).version != 1,
+    }
+    typer.echo(json.dumps(summary, ensure_ascii=False))
+    if result.status != "awaiting_author":
+        raise typer.Exit(code=1)
+
+
+@app.command("migrate-agent")
+def migrate_agent(
+    source_db: Path = typer.Option(..., "--from"),  # noqa: B008
+    memory: Path | None = typer.Option(None, "--memory"),  # noqa: B008
+    backup_dir: Path | None = typer.Option(None, "--backup-dir"),  # noqa: B008
+):
+    """Migrate documents, runs, and rule proposals from a standalone v0.3 agent.sqlite3 database."""
+    from paperrule.studio.migrate import migrate_agent_sqlite
+    from paperrule.studio.models import StudioError
+    from paperrule.studio.storage import StudioStore
+
+    mem_store = get_store(memory)
+    db_path = Path(os.environ.get("PAPERRULE_STUDIO_DB") or (mem_store.root / "cache" / "studio.sqlite3"))
+    studio_store = StudioStore(db_path)
+    try:
+        report = migrate_agent_sqlite(source_db, mem_store, studio_store, backup_dir=backup_dir)
+    except StudioError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 @app.command("install-codex")
@@ -267,4 +344,8 @@ def uninstall_codex(paper: Path = typer.Option(..., "--paper"),  # noqa: B008
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(json.dumps(result))
+
+
+if __name__ == "__main__":
+    app()
 

@@ -12,12 +12,24 @@ from paperrule.persistence.store import MemoryStore
 from paperrule.retrieval.context import build_context
 
 
-def create_app(root: Path | None = None, web_root: Path | None = None,
-               *, owner_token: str | None = None) -> FastAPI:
-    store = MemoryStore(root or Path(os.environ.get("PAPERRULE_MEMORY", Path.home() / ".local/share/paperrule/memory")))
+def create_app(
+    root: Path | None = None,
+    web_root: Path | None = None,
+    *,
+    owner_token: str | None = None,
+    studio_db: Path | None = None,
+    team_factory=None,
+) -> FastAPI:
+    store = MemoryStore(
+        root or Path(os.environ.get("PAPERRULE_MEMORY", Path.home() / ".local/share/paperrule/memory"))
+    )
     store.initialize()
     gov = Governance(store)
-    app = FastAPI(title="PaperRule", version="0.1.0", description="Local-first approved writing rules")
+    app = FastAPI(
+        title="PaperRule",
+        version="0.3.0",
+        description="Multi-specialist research writing studio with approval-gated rule memory",
+    )
     register_owner_security(app, owner_token)
 
     @app.get("/healthz", include_in_schema=False)
@@ -183,7 +195,21 @@ def create_app(root: Path | None = None, web_root: Path | None = None,
     register_manuscript(app, store)
     from paperrule.api.revisions import register_revisions
     register_revisions(app, store)
-    from paperrule.api.web import register_web
+    from paperrule.api.web import legacy_bundle_path, register_web
+    from paperrule.studio.api import register_studio
+    from paperrule.studio.storage import StudioStore
+
+    db_path = studio_db or Path(
+        os.environ.get("PAPERRULE_STUDIO_DB") or (store.root / "cache" / "studio.sqlite3")
+    )
+    register_studio(
+        app,
+        store,
+        gov,
+        StudioStore(db_path),
+        factory=team_factory,
+        legacy_web_available=lambda: legacy_bundle_path() is not None,
+    )
     register_web(app, web_root)
     return app
 
