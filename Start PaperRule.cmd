@@ -9,7 +9,7 @@ if errorlevel 1 (
   goto failed
 )
 if exist ".venv/Scripts/paperrule.exe" goto launch
-if not exist "wheels/paperrule-0.1.0-py3-none-any.whl" (
+if not exist "wheels/paperrule-0.3.0-py3-none-any.whl" (
   echo Installation files were not found. Extract the entire Windows ZIP, or follow docs/installation.md for a source install.
   goto failed
 )
@@ -23,7 +23,7 @@ if errorlevel 1 (
   echo Python 3.12 x64 is required. Install it or set PAPERRULE_PYTHON to its python.exe.
   goto failed
 )
-".venv/Scripts/python.exe" -B -m pip --disable-pip-version-check --no-cache-dir install --no-index --find-links wheels "paperrule==0.1.0"
+".venv/Scripts/python.exe" -B -m pip --disable-pip-version-check --no-cache-dir install --no-index --find-links wheels "paperrule==0.3.0"
 if errorlevel 1 goto failed
 :launch
 if /I "%~1"=="--install-only" exit /b 0
