@@ -1,35 +1,42 @@
 # PaperRule
 
-[English](README.md) · [架构与设计取舍](docs/architecture.md) · [评测说明](docs/evaluation.md) · [安装与启动](docs/installation.md) · [规则操作指南](docs/user-guide.zh-CN.md)
+[English](README.md) · [架构说明](docs/architecture.md) · [评测说明](docs/evaluation.md) · [安装与配置](docs/installation.md) · [使用指南](docs/user-guide.zh-CN.md)
 
-PaperRule 是一个本地优先的多专家科研写作协作台，底层直接连接受哈希审批约束的 Git 规则记忆库（`MemoryStore`）。它将零散的导师/审稿意见拆解为锚定原稿行号的有界修改过程，并允许作者把有价值的意见沉淀为按论文、章节和任务筛选的长期写作规则——全程不静默篡改原稿或长期规则。
+**一个跑在本地的多智能体论文改稿工具。** 它能帮你逐行检查论文、先复核再给你看修改对比，还能把导师和审稿人的修改意见存成以后能复用的写作规则。
 
-![PaperRule 多专家科研写作协作台](docs/assets/studio-workbench.png)
+默认不会擅自改你的原稿，也不会悄悄改你的写作规则——每一步都要你点确认才生效，采纳后随时可以一键撤销。
 
-## 解决什么问题
+![PaperRule 工作台：左侧填任务和查看生效规则，中间看逐行修改对比，右侧看具体意见](docs/assets/studio-workbench.png)
 
-把科研改稿、文献核查、全文润色和长期规则塞进同一段单轮对话时，通常会遇到三类工程问题：
+*左边设置改稿目标和当前生效的规则，中间直接看逐行对比（红底是原句，绿底是建议改法），右边是对应到具体行号的专家意见。*
 
-1. **意见与改稿混杂**：模型一次性改写整段后，作者很难定位哪条改写对应哪条意见、触发了哪条规则，也容易在润色时顺手改掉公式、引用或实验数值。
-2. **事实与辩护污染复核**：如果写作模型与复核模型共享同一段上下文，复核很容易顺着写作模型的自我解释“放行”，或在缺少数据时帮作者脑补结论。
-3. **规则静默漂移**：仅针对某一篇论文某一段的临时抱怨如果不经过作用域约束和人工哈希批准，很快会污染后续其他论文的写作规范。
+## 为什么要做这个，而不是直接把论文丢进对话框？
 
-PaperRule 使用轻量、无额外编排框架依赖的 Python 状态机（[`TeamService`](src/paperrule/studio/runtime.py)）将上述环节拆开，并与单一权威的 Git 规则记忆库（[`MemoryStore`](src/paperrule/persistence/store.py)）直接打通。
+直接拿一整段论文问通用大模型，通常很快会遇到三个烦人的问题：
 
-## 核心架构与工程取舍
+1. **顺手改坏原意**：你只想把动机写顺一点，模型改完顺手把公式、引用键或实验数字也动了，还看不出哪句对应哪条意见。
+2. **自己写完自己夸**：同一个对话里让模型既当写手又当审稿人，它很容易顺着自己的解释放行；遇到缺实验数据时，甚至会帮你“补”出不存在的结论。
+3. **记住的规矩越攒越乱**：导师针对 A 论文引言提的一句要求，下次写 B 论文实验部分时被硬套进来，反而帮倒忙。
 
-| 模块 | 实现 | 设计决策与取舍 |
-| --- | --- | --- |
-| **多专家条件编排** | 主编（`route` -> `plan`）、并行审稿 + 按需文献查证（`ThreadPoolExecutor`）、写作 <-> 复核有界返工（`max_rounds` 1..3）（[`runtime.py`](src/paperrule/studio/runtime.py)） | 借鉴 MoE“按需激活专家”思路在应用层做结构化路由（明确**非**参数级 MoE）。宁可多一次轻量路由调用，也让 `polish` 或无材料任务跳过查证、并行阶段支持单边失败后断点续跑。 |
-| **角色隔离上下文与结构化输出** | 按角色组装 [`packet()`](src/paperrule/studio/context.py) + Responses API 原生 `strict: true` JSON Schema（[`providers.py`](src/paperrule/studio/providers.py)） | 不透传完整聊天历史，也不依赖多轮 Function Calling。复核专家只看编号原稿、候选稿、选定意见和检索片段，不看写作专家的自我辩护（`rationale`）或审稿讨论。取舍：窄字段可能损失边角背景，因此工作台公开每次调用的精确载荷。 |
-| **本地检索与权威规则记忆** | 基于 `build_context` 的 [`select_rules()`](src/paperrule/studio/rules.py) + 本地混合中英文 BM25（[`bm25.py`](src/paperrule/retrieval/bm25.py)） | 规则仅以 `MemoryStore` + `Governance` 为唯一事实源，经过冲突/覆盖解析与 SHA-256 哈希批准；参考材料按行切分为受限片段并用 Okapi BM25（英文词项 + 中文二元字切分）检索——不使用向量库、Embedding 模型或联网抓文献。 |
-| **反馈闭环与对照评测** | 采用前原稿不可变、`undo` 恢复历史、公式/引用/数值确定性告警（[`editorial_checks()`](src/paperrule/studio/context.py)）、分层评测（[`evals/`](evals/team_offline.py)） | 未关闭意见触发有限次返工；缺实验数据时直接转交作者提问（`ask_author`）而不编造；把确定性状态机评测与真实大模型盲评严格拆开。 |
+PaperRule 的思路很直接：**把“找问题、查材料、动手改、复核结果、记规矩”拆成明确的分工**，而且改动先做成对比补丁放在旁边，你点头采纳才真正写入文稿。
 
-![两轮复核退回轨迹与轮次切换](docs/assets/studio-rework.png)
+## 一次改稿是怎么跑起来的
 
-## 快速开始
+提交一段草稿后，系统按顺序调度 5 个各司其职的角色：
 
-环境要求：**Python >= 3.12** 与命令行 `git`。默认使用确定性离线示例模式（`real_model_called: false`），无需 API Key 即可完整体验路由、并行、返工、版本回退与规则审批闭环。
+1. **主编（Editor）**：先看你的目标，判断要不要查参考资料；等审查完后，再把重复或不该改的意见筛掉。
+2. **审稿专家（Reviewer）**：对照你批准过的写作规则和粘贴进来的导师意见，逐行挑出问题。
+3. **文献专家（Evidence，按需并行）**：只有你上传了参考材料且任务需要核对依据时才启动，在本地检索相关片段，揪出缺少证据的说法。
+4. **写作专家（Writer）**：只改主编选中的那几行，输出逐行对比补丁；如果缺实验数据或条件，直接向你提问，不替你瞎编。
+5. **复核专家（Verifier）**：**看不到写作专家写的辩护理由**，只拿原稿和改后稿逐条验收；如果有意见没改到位，就打回重写（最多 1–3 轮）。
+
+![复核退回两轮修改对比视图](docs/assets/studio-rework.png)
+
+*复核发现第 1 轮还有意见没落实，会退回写作专家重改一轮；页面上可以直接点「第 1 轮 / 第 2 轮」对比前后变化。*
+
+## 30 秒跑起来体验
+
+环境只需 **Python 3.12+** 和 **Git**。默认就是**离线示例模式**，不用填 API Key 就能完整体验整套界面和流程：
 
 ```bash
 git clone https://github.com/Zekun525/paper-rule.git
@@ -38,54 +45,55 @@ python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -e ".[dev,ingest]"
 
-# 启动本机协作台（默认提供 / 工作台、/showcase 设计说明、/legacy/ 经典规则界面）
 paperrule app --open
 ```
 
-也可以不启动浏览器直接运行离线五专家命令行演示：
+不想开浏览器，也可以直接在命令行跑一遍离线五专家演示：
 
 ```bash
 paperrule team-demo --scenario standard --output .tmp-demo
 paperrule team-demo --scenario rework --output .tmp-demo-rework
 ```
 
-### 连接真实大模型（可选）
+**接入你自己的大模型（可选）：** 在终端设置 `PAPERRULE_API_KEY` 和 `PAPERRULE_MODEL`，并在单次任务里勾选同意远程调用即可。更详细的配置（分角色指定不同模型、旧版 `/legacy/` 界面、迁移旧 SQLite 数据）见 [`.env.example`](.env.example) 与 [安装与配置文档](docs/installation.md)。
 
-仅当配置了环境变量、使用 HTTPS 地址（或显式 `PAPERRULE_ALLOW_LOCAL_LLM=1`）且在单次任务中勾选/传入远程同意（`consent_to_remote=true`）时才会发送远程 Responses 请求。环境变量清单见 [`.env.example`](.env.example) 与 [安装说明](docs/installation.md)（支持按角色配置 `PAPERRULE_MODEL_<ROLE>` 及 `PRA_*` 兼容前缀；程序只读取进程环境变量，不自动加载 `.env`）。
+## 把导师意见变成长期可用的写作规则
 
-### 经典界面保留与旧库迁移
+导入进来的审稿意见默认只是参考素材，不会偷偷改变你的长期规则。觉得哪条意见值得以后一直遵守时：
 
-- **经典 React 规则界面**：构建 `frontend/dist`（或随 wheel 打包 `paperrule/web`）后挂载在 `/legacy/`，复用同一套 `HttpOnly` 本地会话与 CSRF 校验。
-- **独立库一键迁移**：`paperrule migrate-agent --from /path/to/agent.sqlite3` 将独立 SQLite 中的文稿、运行记录与规则合并导入统一的 `MemoryStore` 与 `<memory>/cache/studio.sqlite3`（实现见 [`migrate.py`](src/paperrule/studio/migrate.py)）。
-- **兼容命令**：同时保留 `paperrule serve` 与 `paperrule-agent`（`serve` / `team-demo` / `demo`）。
+1. 导入意见文本，或者直接在审稿意见卡片上点 **「提炼为规则提案」**；
+2. 选好适用范围（仅限这篇论文 / 某个章节 / 哪类任务），核对差异和确认哈希；
+3. 点 **「批准此版本」** 写入本地 Git 规则库。下次再改这篇论文时，审稿专家会自动加载这条规则。
 
-## 审批门控的长期规则记忆
+![规则记忆页面：批准后按作用范围生效](docs/assets/studio-memory.png)
 
-导入的审稿或导师意见默认仅作为未受信任数据归档，只有作者在“反馈与导入”或审稿意见卡片上点击 **提炼为规则提案**、查看 JSON 差异并明确批准精确的 SHA-256 提案哈希后，规则才会进入当前论文、章节和任务的作用域包：
+## 背后的 4 个工程设计
 
-![哈希批准后的生效规则上下文](docs/assets/studio-memory.png)
+如果你打算看代码，这四个取舍最能代表项目的设计思路：
 
-## 评测与测试边界
+- **轻量 Python 状态机，不套重型框架**（[`src/paperrule/studio/runtime.py`](src/paperrule/studio/runtime.py)）：用大约 325 行 Python 控制路由、并行审查和最多 3 轮返工。每个阶段跑完就存 SQLite，并行阶段如果一边失败，重跑时会自动跳过已经成功的那一边。
+- **按角色隔离输入 + 严格结构化输出**（[`context.py`](src/paperrule/studio/context.py)、[`providers.py`](src/paperrule/studio/providers.py)）：专家之间不共享完整聊天记录；复核专家拿不到写作专家的解释理由，避免被“说服”。所有模型调用都走 Responses API 原生 `strict: true` JSON Schema，Python 层还会二次校验行号、原句以及公式、`\cite`/`\ref`、数字有没有被意外改动。
+- **本地中英文 BM25 检索，不硬塞向量库**（[`bm25.py`](src/paperrule/retrieval/bm25.py)、[`rules.py`](src/paperrule/studio/rules.py)）：参考资料用本地 Okapi BM25（英文词项 + 中文二元字切分）排序，不用下载 Embedding 模型，也不联网抓文献。长期规则统一保存在 Git 规则库（`MemoryStore`），会话 SQLite 单独放在 `<memory>/cache/studio.sqlite3`，不污染规则的版本历史。
+- **把“流程正确性测试”和“大模型文笔评测”拆开**（[`evals/`](evals/team_offline.py)）：确定性测试负责在 CI 里盯住路由、断点续跑、撤销和规则生效；真实模型的写作对比单独放在可选盲评脚本（`evals/team_live.py`）里，**绝不拿离线演示当模型写作质量**。
 
-| 检查项 | 命令 | 当前结果 | 验证内容 |
-| --- | --- | --- | --- |
-| 自动化测试集 | `python -m pytest tests -q` | **607 通过，1 跳过** | 领域模型、哈希审批与回退、作用域过滤、Git 同步隔离、本地鉴权/CSRF、BM25 中英文分词、Responses 结构化契约模拟、SQLite 迁移与 Web API（Windows 下目录符号链接测试 `test_codex_installation.py` 自动跳过） |
-| 离线协作状态机评测 | `python evals/team_offline.py --output evals/reports/team-offline.json` | **13 / 13 通过** | 路由、`review`/`polish` 短路、并行失败断点续跑、有界返工（1..3 轮）、缺数据提问、采用/撤销/追问、已批准确定性规则命中（`real_model_called: false`） |
-| 回环 HTTP 联调烟测 | `python evals/team_http.py --output .test-tmp/team-http.json` | **7 / 7 通过** | 真实启动 `uvicorn`、未鉴权 `401` 拦截、Session + CSRF 登录、异步多专家运行、不可变版本 `v1 -> v2 -> v3`、代码预览接口 |
-| 静态检查与 JS 语法 | `ruff check src tests scripts evals setup.py` 与 `node --check src/paperrule/studio_web/studio.js` | **通过** | Python Lint 与零构建前端脚本语法 |
-| Wheel 安装与资产校验 | `python scripts/wheel_smoke.py dist/paperrule-0.3.0-py3-none-any.whl --temporary-root .test-tmp` | **通过** | `studio_web` 与 `paperrule/web`（`/legacy/`）静态资产完整性、`/showcase` 与 Private 目录 `404` 隔离 |
-| 隐私与 Git 历史扫描 | `python scripts/privacy_check.py` 与 `python scripts/history_privacy_check.py` | **0 违规** | 全仓库与完整 Git 历史检查，排除密钥、本机绝对路径、个人邮箱及禁止文件 |
-| 真实模型盲评对照 | `python evals/team_live.py --confirm-remote --output reports/team-live` | **尚未运行** | 需自行提供真实模型密钥与 `--confirm-remote` 授权，针对 `evals/data/writing_cases.json` 中 6 个中英文合成案例产出随机盲评表与资源统计 |
+![内置技术设计展示页 /showcase](docs/assets/studio-design.png)
 
-详见 [`docs/evaluation.md`](docs/evaluation.md)。
+*点击顶部「技术设计」（或直接访问 `/showcase`），可以在页面里展开查看上述几处对应的真实源码。*
 
-![内置技术设计与取舍展示页](docs/assets/studio-design.png)
+## 目前测了什么（以及没测什么）
 
-## 本地安全与隐私边界
+- **单元测试与集成测试（`pytest`）**：`607 passed, 1 skipped`（Windows 下 1 条 POSIX 符号链接测试自动跳过）。
+- **离线多专家流程测试（`evals/team_offline.py`）**：`13 / 13` 通过（覆盖路由、纯审稿/纯润色短路、并行失败续跑、返工轮次上限、缺数据反问、采纳与撤销、批准规则命中；未调用真实模型）。
+- **本机 HTTP 服务联调（`evals/team_http.py`）**：`7 / 7` 通过（真实启动本地服务、未登录拦截、异步运行、文稿版本 `v1 -> v2 -> v3`）。
+- **真实大模型盲评对照（`evals/team_live.py`）**：**尚未运行**——需要用户自备 API Key 并显式传入 `--confirm-remote`，针对 [`evals/data/writing_cases.json`](evals/data/writing_cases.json) 里的 6 个中英文合成案例生成盲评表。
 
-- 服务端仅允许绑定 `127.0.0.1`、`localhost` 或 `::1`，通过启动令牌换取 `HttpOnly` 会话 Cookie 与 `X-CSRF-Token` 防跨站调用。
-- 私人规则记忆与运行工作区默认存储在仓库外（操作系统用户数据目录或 `--memory` 指定位置），会话数据库保存在 `<memory>/cache/studio.sqlite3` 中，不污染规则 Git 历史。
-- 安全边界详情见 [`docs/local-security.md`](docs/local-security.md) 与 [`docs/testing.md`](docs/testing.md)。
+完整细节见 [评测说明](docs/evaluation.md)、[架构说明](docs/architecture.md) 与 [测试说明](docs/testing.md)。
+
+## 本地隐私与安全
+
+- 服务只监听本机 `127.0.0.1`，通过启动令牌换取 `HttpOnly` 会话和 CSRF 校验后才能调用接口。
+- 你的私人写作规则和论文草稿默认保存在仓库之外的本机目录，不会误提交到 GitHub。
+- 远程大模型默认关闭，配置密钥后仍需在单次任务中显式确认才会外发文本。
 
 ## 开源协议
 

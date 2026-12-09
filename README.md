@@ -1,35 +1,42 @@
 # PaperRule
 
-[中文说明](README.zh-CN.md) · [Architecture & Tradeoffs](docs/architecture.md) · [Evaluation](docs/evaluation.md) · [Installation](docs/installation.md)
+[中文说明](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Evaluation](docs/evaluation.md) · [Installation](docs/installation.md)
 
-PaperRule is a local-first multi-specialist academic writing studio backed by an approval-gated, Git-versioned rule memory (`MemoryStore`). It turns messy advisor/reviewer comments into bounded line-anchored manuscript revisions and reusable, scope-filtered writing rules—without mutating your draft or your active rules silently.
+**A local multi-agent tool for revising academic papers.** It reviews your draft line by line, checks every edit before showing it to you, and turns advisor or reviewer comments into reusable writing rules.
 
-![PaperRule multi-specialist workbench](docs/assets/studio-workbench.png)
+Nothing changes your draft—or your saved rules—unless you explicitly accept it.
 
-## Why This Exists
+![PaperRule workbench: task controls and active rules on the left, line-by-line diff in the middle, specialist feedback on the right](docs/assets/studio-workbench.png)
 
-Single-turn LLM prompting collapses diagnosis, evidence lookup, rewriting, verification, and long-term preference memory into one shared context:
+*Left: task goal and active writing rules. Middle: line-by-line diff (red = original, green = proposed). Right: issues tied to specific lines.*
 
-1. **Diagnostic confusion**: When one prompt revises a whole section, it is hard to see which reviewer concern or paper rule drove which edit, or whether facts changed silently.
-2. **Evidence contamination & missing provenance**: When source notes and writing rationales live in one flat history, the model can rationalize away missing data instead of halting and asking the author.
-3. **Rule drift**: One-off complaints from a specific manuscript leak into permanent instructions unless rule promotion goes through scope filtering and explicit diff/hash approval.
+## Why Not Just Paste Your Paper Into Chat?
 
-PaperRule separates those responsibilities in a compact, framework-free Python orchestrator ([`TeamService`](src/paperrule/studio/runtime.py)) coupled directly to a single authoritative Git-backed rule repository ([`MemoryStore`](src/paperrule/persistence/store.py)).
+Using a single LLM chat to revise a paper usually runs into three annoyances:
 
-## Core Architecture & Engineering Tradeoffs
+1. **Silent edits**: You ask to tighten the motivation, and the model quietly alters a formula, citation key, or experiment number without telling you why.
+2. **Self-grading**: When the same chat writes and reviews its own draft, it tends to talk itself into approving weak edits—or invents results when data is missing.
+3. **Messy rules**: A one-off remark from your advisor on Paper A's Introduction slowly leaks into unrelated sections of Paper B.
 
-| Subsystem | Implementation | Key Design Choice & Tradeoff |
-| --- | --- | --- |
-| **Multi-Specialist Orchestration** | Editor (`route` -> `plan`), parallel Reviewer + on-demand Evidence (`ThreadPoolExecutor`), Writer <-> Verifier (`max_rounds` `1..3`) ([`runtime.py`](src/paperrule/studio/runtime.py)) | Conditional application-layer routing inspired by MoE (explicitly **not** parameter-level MoE). Adds one routing call so `polish` or empty materials skip retrieval cleanly and failed parallel branches resume from checkpoints. |
-| **Context Engineering & Schemas** | Stage-scoped [`packet()`](src/paperrule/studio/context.py) + Responses API `strict: true` JSON Schema ([`providers.py`](src/paperrule/studio/providers.py)) | Never forwards raw conversation logs or chains tool-calling loops. Verifier receives numbered original/candidate drafts and evidence chunks—never Writer `rationale` or Reviewer chatter. Tradeoff: tight payloads prevent leakage but can starve edge cases, so the workbench inspects exact per-stage payloads. |
-| **Retrieval & Rule Memory** | Scope-resolved [`select_rules()`](src/paperrule/studio/rules.py) (`build_context`) + local English/CJK BM25 ([`bm25.py`](src/paperrule/retrieval/bm25.py)) | Authoritative rules resolve from `MemoryStore` + `Governance` with SHA-256 hash approval, conflict detection, and 24k-char budgets. Local retrieval uses Okapi BM25 over mixed English tokens and CJK bigrams—no vector DB, embeddings, or silent web lookups. |
-| **Feedback Loop & Evaluation** | Immutable draft until author `accept`, `undo` restore, math/cite/number alerts ([`editorial_checks()`](src/paperrule/studio/context.py)), separated eval suites ([`evals/`](evals/team_offline.py)) | Rework loops when closures fail or unrequested edits appear; `ask_author` stops instead of guessing missing experimental results. Deterministic coordination evals are strictly separated from live LLM quality testing (`team_live.py`). |
+PaperRule splits reviewing, checking references, rewriting, verifying, and saving rules into separate steps. Your original text stays untouched until you click **Accept**, and you can **Undo** any adopted edit in one click.
 
-![Two-round verifier rework trace](docs/assets/studio-rework.png)
+## How a Revision Works
 
-## Quick Start
+Instead of one giant prompt, PaperRule runs five small roles in a clear order:
 
-Requires **Python >= 3.12** and **Git** on `PATH`. PaperRule launches in deterministic offline demo mode by default (`real_model_called: false`).
+1. **Editor** — Reads your goal and decides whether reference notes are needed. After review, filters out duplicates or out-of-scope comments.
+2. **Reviewer** — Checks your draft against your saved writing rules and pasted advisor comments, pointing to exact line numbers.
+3. **Evidence Specialist** *(optional, runs in parallel)* — Only runs when you attach reference material and the task needs fact checking. Searches your local notes to flag unsupported claims.
+4. **Writer** — Edits only the lines selected by the Editor and produces a line-by-line patch. If experiment data is missing, it asks you a question instead of making numbers up.
+5. **Verifier** — Checks the original draft against the edited draft **without seeing the Writer's excuses**. If an issue is still unresolved, it sends the draft back for another pass (up to 1–3 rounds).
+
+![Two-round rework view showing Round 1 and Round 2 diffs](docs/assets/studio-rework.png)
+
+*When the Verifier rejects Round 1, the Writer revises again; you can switch between Round 1 and Round 2 directly in the diff panel.*
+
+## Try It in 30 Seconds
+
+Requires **Python 3.12+** and **Git**. PaperRule starts in an **offline demo mode** by default—no API key needed to try the whole workflow.
 
 ```bash
 git clone https://github.com/Zekun525/paper-rule.git
@@ -38,58 +45,55 @@ python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -e ".[dev,ingest]"
 
-# Launch local workbench (opens /, with /showcase for design and /legacy/ for classic rules view)
 paperrule app --open
 ```
 
-Or run the five-specialist pipeline headlessly without a browser or API key:
+Want to see the five-role flow in your terminal without opening a browser?
 
 ```bash
 paperrule team-demo --scenario standard --output .tmp-demo
 paperrule team-demo --scenario rework --output .tmp-demo-rework
 ```
 
-### Live Model Configuration (Optional)
+**Using your own LLM (optional):** Set `PAPERRULE_API_KEY` and `PAPERRULE_MODEL` in your shell, then check the remote-consent box before running a task. See [`.env.example`](.env.example) and [docs/installation.md](docs/installation.md) for per-role models, the classic `/legacy/` UI, and migrating old SQLite files.
 
-Remote model calls require configured credentials, HTTPS base URL (unless `PAPERRULE_ALLOW_LOCAL_LLM=1`), and explicit per-task `consent_to_remote=true` confirmation. See [`.env.example`](.env.example) and [Installation Guide](docs/installation.md) for all `PAPERRULE_*` variables (including per-role `PAPERRULE_MODEL_<ROLE>` overrides and legacy `PRA_*` fallbacks). PaperRule reads environment variables from your shell and does not auto-load `.env`.
+## Turn Advisor Comments Into Reusable Rules
 
-### Legacy Compatibility & Migration
+Raw feedback never modifies your active rules on its own. When you see a comment worth keeping across drafts:
 
-- **Built-in classic UI**: Mounted at `/legacy/` behind the same localhost `HttpOnly` session + CSRF authentication when `frontend/dist` (or bundled `paperrule/web`) is built.
-- **SQLite migration**: `paperrule migrate-agent --from /path/to/agent.sqlite3` imports documents, team runs, and pending/approved rules from standalone v0.3 previews into the unified `MemoryStore` + `<memory>/cache/studio.sqlite3` layout (`src/paperrule/studio/migrate.py`).
-- **Launcher alias**: `paperrule serve` and `paperrule-agent` (`serve`, `team-demo`, `demo`) remain supported.
+1. Import the feedback (or click **Draft rule proposal** right on an issue card).
+2. Choose where it should apply (specific paper, section, or task) and inspect the exact diff and SHA-256 hash.
+3. Click **Approve** to save it into your local Git-backed rule repository. Next time you revise that paper, the Reviewer loads it automatically.
 
-## Approval-Gated Rule Memory
+![Rule memory tab showing active scope-matched rules](docs/assets/studio-memory.png)
 
-Imported advisor or reviewer feedback is treated as untrusted text until promoted through a two-step hash-confirmed proposal in `Governance`:
+## Engineering Choices Behind the Hood
 
-1. Import raw feedback or click **Draft rule proposal** directly from a Reviewer issue card.
-2. Inspect the exact JSON diff and computed SHA-256 proposal hash.
-3. Explicitly approve that exact hash before `select_rules()` includes the rule for matching `paper_id`, `section`, and `task`.
+If you are reading the codebase, here are the four main design decisions and their tradeoffs:
 
-![Approval-gated rule memory and effective scope resolution](docs/assets/studio-memory.png)
+- **Small Python state machine instead of an agent framework** ([`src/paperrule/studio/runtime.py`](src/paperrule/studio/runtime.py)): Routing, parallel review/evidence execution, and the 1–3 round rework loop are plain Python (~325 lines). Each stage saves to SQLite as it finishes, so if one parallel branch fails, retrying skips the branch that already succeeded.
+- **Role-isolated inputs and strict JSON outputs** ([`context.py`](src/paperrule/studio/context.py), [`providers.py`](src/paperrule/studio/providers.py)): Agents do not share a chat history. `packet()` builds only the fields each role needs (the Verifier never sees Writer rationales). Every LLM call uses Responses API `strict: true` JSON Schema, and Python re-checks line quotes, exact line patches, and any changed math, `\cite`/`\ref`, or numbers.
+- **Local English + Chinese BM25, no vector DB** ([`bm25.py`](src/paperrule/retrieval/bm25.py), [`rules.py`](src/paperrule/studio/rules.py)): Reference snippets are ranked locally with Okapi BM25 over English words and Chinese character bigrams—no embedding models to download and no hidden web searches. Long-term rules live in a dedicated Git repository (`MemoryStore`), while session SQLite files stay in `<memory>/cache/studio.sqlite3` so rule history stays clean.
+- **Workflow tests kept separate from LLM quality claims** ([`evals/`](evals/team_offline.py)): Deterministic tests verify routing, retries, undo, and rule enforcement in CI. Real model writing comparisons live in a separate opt-in blinded review script (`evals/team_live.py`)—offline demo results are never presented as LLM writing quality.
 
-## Verification & Evaluation Summary
+![Built-in Architecture & Tradeoffs inspector at /showcase](docs/assets/studio-design.png)
 
-| Check | Command | Current Result | What It Verifies |
-| --- | --- | --- | --- |
-| Automated Test Suite | `python -m pytest tests -q` | **607 passed, 1 skipped** | Unit, governance, scope filters, Git sync, auth/CSRF, BM25, Responses JSON schema, SQLite migration, API routes (`test_codex_installation.py` symlink test skipped on Windows) |
-| Offline Coordination Eval | `python evals/team_offline.py --output evals/reports/team-offline.json` | **13 / 13 passed** | Routing, `review`/`polish` short-circuits, parallel checkpoint recovery, bounded rework (`1..3`), `ask_author`, author `accept`/`undo`/feedback, approved deterministic rule enforcement (`real_model_called: false`) |
-| Loopback HTTP Smoke | `python evals/team_http.py --output .test-tmp/team-http.json` | **7 / 7 passed** | Real `uvicorn` server, `401` gate, `/api/session` + CSRF, async run execution, immutable `v1 -> v2 -> v3`, `/api/team/implementation` |
-| Static & JS Syntax | `ruff check src tests scripts evals setup.py` & `node --check src/paperrule/studio_web/studio.js` | **Passed** | Lint hygiene and dependency-free browser JS syntax |
-| Wheel Packaging Smoke | `python scripts/wheel_smoke.py dist/paperrule-0.3.0-py3-none-any.whl --temporary-root .test-tmp` | **Passed** | Bundled `studio_web` + `paperrule/web` assets, `/legacy/`, `/showcase`, API health, `404` on private attachments |
-| Privacy & History Scans | `python scripts/privacy_check.py` & `python scripts/history_privacy_check.py` | **0 violations** | Workspace and full Git history check for secrets, machine paths, personal emails, and banned artifacts |
-| Live Paired Model Eval | `python evals/team_live.py --confirm-remote --output reports/team-live` | **Not run** | Requires external LLM API credentials and blinded human scoring over the 6 synthetic bilingual cases in `evals/data/writing_cases.json` |
+*Open `/showcase` in the app to inspect the architecture notes alongside live excerpts of the actual Python code.*
 
-Full details and exact reproduction steps are documented in [`docs/evaluation.md`](docs/evaluation.md).
+## What Is Tested (and What Isn't)
 
-![In-app Architecture and Tradeoffs tab](docs/assets/studio-design.png)
+- **Unit & integration tests (`pytest`)**: `607 passed, 1 skipped` (one POSIX symlink test skips on Windows).
+- **Offline multi-agent workflow suite (`evals/team_offline.py`)**: `13 / 13` passed (routing, `review`/`polish` shortcuts, parallel failure recovery, rework cap, `ask_author`, accept/undo, approved rules; no live LLM calls).
+- **Real localhost HTTP smoke (`evals/team_http.py`)**: `7 / 7` passed (real server startup, auth gate, async run, immutable versions `v1 -> v2 -> v3`).
+- **Live model A/B comparison (`evals/team_live.py`)**: **Not run** — requires your own API key, `--confirm-remote`, and human scoring on the 6 synthetic cases in [`evals/data/writing_cases.json`](evals/data/writing_cases.json).
 
-## Local Security & Privacy Boundaries
+More details in [docs/evaluation.md](docs/evaluation.md), [docs/architecture.md](docs/architecture.md), and [docs/testing.md](docs/testing.md).
 
-- Server accepts only `127.0.0.1`, `localhost`, or `::1` and authenticates browser calls via a startup/configured token exchanged into an `HttpOnly` cookie + `X-CSRF-Token`.
-- Private `MemoryStore` data lives outside this repository by default (OS user data directory or `--memory`) and keeps session SQLite state under `<memory>/cache/studio.sqlite3` so rule Git history remains clean.
-- See [`docs/local-security.md`](docs/local-security.md) and [`docs/testing.md`](docs/testing.md) for details.
+## Local Privacy & Safety
+
+- Runs only on `127.0.0.1` / `localhost`, protected by a startup token exchanged for an `HttpOnly` cookie and CSRF token.
+- Your private rules and drafts live outside this Git repository by default (OS app-data folder or `--memory`).
+- Remote LLM requests are off by default and require explicit confirmation on each run.
 
 ## License
 
