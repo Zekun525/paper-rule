@@ -1,5 +1,7 @@
-"""Bundle the already-built workbench in distributable Python wheels."""
+"""Bundle the built legacy workbench (when present) alongside the default Studio assets."""
 
+import os
+import warnings
 from pathlib import Path
 from shutil import copy2
 
@@ -18,10 +20,16 @@ class BuildWithWeb(build_py):
         index = bundle / "index.html"
         assets = bundle / "assets"
         if not index.is_file() or not assets.is_dir():
-            raise RuntimeError(
-                "Build the workbench before creating a distribution: "
-                "run npm ci and npm run build in frontend."
+            if os.environ.get("PAPERRULE_REQUIRE_LEGACY_WEB") == "1":
+                raise RuntimeError(
+                    "Build the legacy workbench before creating a full distribution: "
+                    "run npm ci and npm run build in frontend."
+                )
+            warnings.warn(
+                "frontend/dist was not found; building wheel with the default Studio web assets only (/legacy/ unavailable).",
+                stacklevel=2,
             )
+            return
         if not bundle.resolve().is_relative_to(root) or assets.is_symlink():
             raise RuntimeError("The workbench must be built inside this project.")
 

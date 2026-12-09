@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PaperRule · 多专家科研写作协作台</title>
+  <link rel="stylesheet" href="/studio-static/studio.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">pr<span>.</span><b>PaperRule<small>科研写作协作台</small></b></a>
+  <nav aria-label="主导航">
+    <button class="nav active" data-tab="work">协作工作台</button>
+    <button class="nav" data-tab="feedback-page">反馈与导入</button>
+    <button class="nav" data-tab="memory">规则记忆</button>
+    <button class="nav" data-tab="design">技术设计</button>
+    <button class="nav" data-tab="evaluation">对照评测</button>
+  </nav>
+  <div class="local-label">
+    <span class="dot"></span>
+    <span id="provider-pill">本机私有工作区</span>
+    <span class="version">v0.3</span>
+  </div>
+</header>
+
+<div id="notice" class="notice hidden" role="status"></div>
+<div id="connect" class="connect hidden">
+  <span>请从启动终端打印的完整本机链接打开，或粘贴本次访问口令：</span>
+  <input id="token-input" type="password" aria-label="本次访问口令" placeholder="粘贴启动终端里的 owner_token">
+  <button id="connect-button" class="button primary">连接工作区</button>
+</div>
+
+<main>
+  <!-- 1. 协作工作台 -->
+  <section id="work" class="page">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">从审稿意见，到受控改稿与可复用规则</p>
+        <h1>意见有人提，修改有人做，结果有人复核。</h1>
+        <p class="lead">按任务分工调用专家，交接结构化问题与补丁，由作者最终采用并沉淀长期写作要求。</p>
+      </div>
+      <div class="demo-controls">
+        <select id="demo-case" aria-label="示例场景">
+          <option value="standard">标准改稿</option>
+          <option value="rework">复核退回</option>
+        </select>
+        <button id="demo" class="button secondary">载入合成示例 <span>↗</span></button>
+      </div>
+    </div>
+
+    <div id="offline-banner" class="offline-banner">
+      <strong>离线合成演示</strong>
+      <span>当前运行确定性预设规则以展示路由、交接与返工状态机，未调用真实模型，不代表真实写作质量。</span>
+    </div>
+
+    <div class="team-strip" aria-label="五类专家分工">
+      <div class="expert" data-role="editor">
+        <span class="role-index">01</span>
+        <div><strong>主编</strong><small>任务路由 · 整理意见</small></div>
+        <span class="role-state">待命</span>
+      </div>
+      <div class="parallel-strip" title="审稿专家与文献专家按需并行执行，互不共享聊天流">
+        <span class="parallel-tag">并行阶段</span>
+        <div class="expert" data-role="reviewer">
+          <span class="role-index">02</span>
+          <div><strong>审稿专家</strong><small>按规则与意见查问题</small></div>
+          <span class="role-state">待命</span>
+        </div>
+        <div class="expert" data-role="evidence">
+          <span class="role-index">03</span>
+          <div><strong>文献专家</strong><small>按需检索本地材料</small></div>
+          <span class="role-state">按需</span>
+        </div>
+      </div>
+      <div class="expert" data-role="writer">
+        <span class="role-index">04</span>
+        <div><strong>写作专家</strong><small>按选定意见生成补丁</small></div>
+        <span class="role-state">待命</span>
+      </div>
+      <div class="expert" data-role="verifier">
+        <span class="role-index">05</span>
+        <div><strong>复核专家</strong><small>独立核对 · 有界返工</small></div>
+        <span class="role-state">待命</span>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <section>
+          <div class="section-label">本次任务 <span>01</span></div>
+          <label for="goal">希望这一版解决什么？</label>
+          <textarea id="goal" rows="4" placeholder="例如：先审查引言的逻辑，再根据意见改写。保留公式，不扩写无关内容。"></textarea>
+          <div class="form-pair">
+            <div>
+              <label for="task">任务类型</label>
+              <select id="task">
+                <option value="revise">审查并修改</option>
+                <option value="review">只提意见</option>
+                <option value="polish">语言润色</option>
+              </select>
+            </div>
+            <div>
+              <label for="provider">运行方式</label>
+              <select id="provider">
+                <option value="demo">离线示例</option>
+                <option value="responses">真实模型</option>
+              </select>
+            </div>
+          </div>
+          <p class="micro" id="mode-note">离线模式回放预设规则与已批准的固定词句规则，不调用远程模型。</p>
+          <label id="consent-row" class="check hidden">
+            <input id="consent" type="checkbox">
+            <span>允许向配置的 Responses API 发送本次选定文稿、规则与材料。</span>
+          </label>
+          <details class="task-options">
+            <summary>论文、章节与已归档意见</summary>
+            <label for="paper-id">论文标识</label>
+            <input id="paper-id" value="demo-paper" list="paper-options">
+            <datalist id="paper-options"></datalist>
+            <label for="section">章节</label>
+            <input id="section" value="Introduction">
+            <label for="rounds">最多返工轮数</label>
+            <select id="rounds">
+              <option value="1">1 轮</option>
+              <option value="2" selected>2 轮</option>
+              <option value="3">3 轮</option>
+            </select>
+            <div class="sub-label">附带已归档导师意见 / 研究事实</div>
+            <div id="attached-feedback-list" class="check-list">
+              <p class="micro">在「反馈与导入」归档意见后，可勾选带入本次任务。</p>
+            </div>
+          </details>
+          <button id="start" class="button primary wide">开始协作 <span>→</span></button>
+        </section>
+
+        <section>
+          <div class="section-label">生效规则记忆 <span id="rule-count">0</span></div>
+          <div id="rules" class="rule-list">
+            <p class="micro">按论文、章节和任务筛选已批准规则。</p>
+          </div>
+          <details id="excluded-rules-box" class="micro-details hidden">
+            <summary>查看未加载规则（<span id="excluded-count">0</span>）</summary>
+            <div id="excluded-rules"></div>
+          </details>
+          <button id="add-memory" class="text-button">＋ 发起新规则提案</button>
+        </section>
+
+        <section>
+          <div class="section-label">最近任务</div>
+          <div id="history" class="history">
+            <p class="micro">运行任务后可在这里回看。</p>
+          </div>
+        </section>
+      </aside>
+
+      <div class="main-column">
+        <section class="paper-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">MANUSCRIPT &amp; DIFF</p>
+              <h2>原稿与修改</h2>
+            </div>
+            <span id="status" class="status">尚未开始</span>
+          </div>
+          <div class="editor-tabs">
+            <button class="editor-tab selected" data-view="original">原稿</button>
+            <button class="editor-tab" data-view="changes">修改对照 <span id="patch-count">0</span></button>
+            <button class="editor-tab" data-view="evidence">参考依据</button>
+            <button class="editor-tab" data-view="versions">文稿版本</button>
+            <button id="export" class="text-button push-right" disabled>导出 .tex ↗</button>
+          </div>
+
+          <div id="original-view" class="editor-view">
+            <div class="title-row">
+              <input id="title" class="paper-title" aria-label="文稿标题" placeholder="输入论文或章节标题">
+              <label class="upload-pill" title="导入单章文本、LaTeX、DOCX 或有文字层的 PDF">
+                导入文稿文件
+                <input id="manuscript-file" type="file" accept=".txt,.md,.tex,.docx,.pdf" class="hidden">
+              </label>
+            </div>
+            <textarea id="manuscript" class="manuscript" aria-label="文稿正文" placeholder="粘贴需要修改的章节正文，或点击右上角「载入合成示例」。"></textarea>
+            <details class="reference-input">
+              <summary>添加本地参考材料 / 临时导师意见</summary>
+              <div class="ref-controls">
+                <div>
+                  <label for="reference-kind">材料类型</label>
+                  <select id="reference-kind">
+                    <option value="reference">参考材料（BM25 检索池）</option>
+                    <option value="feedback">导师意见（交给审稿专家）</option>
+                  </select>
+                </div>
+                <label class="upload-pill">
+                  导入材料文件
+                  <input id="reference-file" type="file" accept=".txt,.md,.tex,.docx,.pdf" class="hidden">
+                </label>
+              </div>
+              <textarea id="reference" rows="4" placeholder="粘贴参考片段或批注文本；本地词面检索不会访问外部互联网。"></textarea>
+            </details>
+          </div>
+
+          <div id="changes-view" class="editor-view hidden">
+            <div id="round-tabs" class="round-tabs hidden"></div>
+            <div id="changes" class="changes">
+              <p class="empty">写作专家完成后，在这里查看逐行补丁对照。</p>
+            </div>
+          </div>
+
+          <div id="evidence-view" class="editor-view hidden">
+            <div id="evidence-list">
+              <p class="empty">本地 BM25 检索命中的参考片段与附带意见显示在这里。</p>
+            </div>
+          </div>
+
+          <div id="versions-view" class="editor-view hidden">
+            <div id="version-list">
+              <p class="empty">当前文稿的版本快照与作者采用/撤销记录显示在这里。</p>
+            </div>
+          </div>
+
+          <div id="decision-bar" class="decision-bar hidden">
+            <span id="decision-note">复核已完成，是否采用这一版？</span>
+            <button id="discard" class="button plain">不用这版</button>
+            <button id="accept" class="button primary">采用这一版</button>
+            <button id="undo" class="button secondary hidden">撤销本次修改</button>
+          </div>
+
+          <div id="feedback-box" class="feedback-box hidden">
+            <label for="feedback">还有不同意见？直接告诉主编。</label>
+            <div>
+              <input id="feedback" placeholder="例如：保留第二段，只把第一段的动机讲清楚。">
+              <button id="revise" class="button secondary">按这个要求再改</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="trace-panel">
+          <div class="panel-heading compact">
+            <h2>本次协作轨迹</h2>
+            <span class="micro">结构化交接事件，不含内部思考日志</span>
+          </div>
+          <p id="route-summary" class="route-summary">主编先判断任务目标，再决定是否调用文献专家。</p>
+          <div id="focus-chips" class="chip-row"></div>
+          <div id="trace" class="trace"></div>
+          <div class="run-metrics">
+            <span>专家阶段 <b id="metric-calls">—</b></span>
+            <span>真实模型请求 <b id="metric-model">—</b></span>
+            <span>修改轮数 <b id="metric-rounds">—</b></span>
+            <span>输入 / 输出 tokens <b id="metric-tokens">—</b></span>
+            <span>累计耗时 <b id="metric-elapsed">—</b></span>
+          </div>
+          <details class="telemetry">
+            <summary>查看每位专家收到的上下文字段与调用统计</summary>
+            <div id="call-details"></div>
+          </details>
+        </section>
+      </div>
+
+      <aside class="review-column">
+        <section class="review-panel">
+          <div class="panel-heading compact">
+            <h2>专家意见</h2>
+            <span id="issue-count" class="count">0</span>
+          </div>
+          <p class="micro">每条意见锚定原稿行号与原句；主编裁决保留、暂缓或合并重复项。</p>
+          <div id="issues">
+            <div class="empty review-empty">好意见不仅指出问题，<br>还要定位具体原句，<br>说明下一版如何处理。</div>
+          </div>
+        </section>
+        <section id="verdict-panel" class="verdict-panel hidden">
+          <p class="eyebrow">INDEPENDENT VERIFICATION</p>
+          <h2>复核结论</h2>
+          <div id="verdict"></div>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. 反馈与导入 -->
+  <section id="feedback-page" class="page hidden">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">SOURCE ARCHIVE &amp; TRIAGE</p>
+        <h1>保留导师原话，再提炼规则或送入协作改稿。</h1>
+        <p class="lead">支持文本粘贴、PDF 批注提取、DOCX 批注/修订、范文与改稿前后对照导入；原始意见永不被覆盖。</p>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <section class="card">
+        <h2>导入意见 / 批注文件</h2>
+        <form id="source-import-form">
+          <div class="form-pair">
+            <div>
+              <label for="src-reviewer">来源人标识</label>
+              <input id="src-reviewer" value="advisor" required>
+            </div>
+            <div>
+              <label for="src-role">角色</label>
+              <select id="src-role">
+                <option value="advisor">导师 (advisor)</option>
+                <option value="reviewer">审稿人 (reviewer)</option>
+                <option value="coauthor">合作者 (coauthor)</option>
+                <option value="author">作者自查 (author)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-pair">
+            <div>
+              <label for="src-paper">关联论文标识（可选）</label>
+              <input id="src-paper" placeholder="如 demo-paper" list="paper-options">
+            </div>
+            <div>
+              <label for="src-kind">来源类型</label>
+              <select id="src-kind">
+                <option value="text">文字意见</option>
+                <option value="annotated_pdf">带批注 PDF</option>
+                <option value="docx">Word 批注/修订 (.docx)</option>
+                <option value="exemplar">范文摘录</option>
+              </select>
+            </div>
+          </div>
+          <label for="src-text">粘贴反馈文本（或从下方选择文件）</label>
+          <textarea id="src-text" rows="4" placeholder="例如：Do not claim universal superiority without matching experimental conditions."></textarea>
+          <label for="src-file">或上传文件 (.txt / .md / .tex / .pdf / .docx)</label>
+          <input id="src-file" type="file" accept=".txt,.md,.tex,.pdf,.docx">
+          <div class="actions-row">
+            <button type="submit" class="button primary">导入并归档</button>
+          </div>
+        </form>
+
+        <details class="sub-box">
+          <summary>改稿前后对照导入（Revision Pair）</summary>
+          <form id="pair-import-form">
+            <div class="form-pair">
+              <div>
+                <label for="pair-before">改稿前文件</label>
+                <input id="pair-before" type="file" accept=".txt,.md,.tex,.docx" required>
+              </div>
+              <div>
+                <label for="pair-after">改稿后文件</label>
+                <input id="pair-after" type="file" accept=".txt,.md,.tex,.docx" required>
+              </div>
+            </div>
+            <label for="pair-paper">关联论文标识（可选）</label>
+            <input id="pair-paper" placeholder="如 demo-paper" list="paper-options">
+            <div class="actions-row">
+              <button type="submit" class="button secondary">生成改稿差异归档</button>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="panel-heading compact zero-pad">
+          <h2>已归档意见条目 <span id="feedback-count" class="count">0</span></h2>
+          <button id="refresh-feedback" class="text-button">刷新列表</button>
+        </div>
+        <p class="micro">每条意见可追加分类纠错，直接送入工作台，或起草为待审批规则（一次性修改需先重分类）。</p>
+        <div id="feedback-items" class="stack-list">
+          <p class="empty">暂无归档意见。</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- 3. 规则记忆 -->
+  <section id="memory" class="page hidden">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">APPROVAL-GATED RULE MEMORY</p>
+        <h1>规则必须经过哈希确认才能生效，按作用域加载。</h1>
+        <p class="lead">区分临时审稿意见、研究事实与跨任务长期规则；讨论、修订与回退均保留完整版本历史。</p>
+      </div>
+      <button id="memory-new-btn" class="button primary">＋ 起草新规则提案</button>
+    </div>
+
+    <div class="two-col">
+      <section class="card">
+        <h2>生效范围预览</h2>
+        <div class="form-triple">
+          <div>
+            <label for="scope-paper">论文标识</label>
+            <input id="scope-paper" value="demo-paper" list="paper-options">
+          </div>
+          <div>
+            <label for="scope-section">章节</label>
+            <input id="scope-section" value="Introduction">
+          </div>
+          <div>
+            <label for="scope-task">任务</label>
+            <select id="scope-task">
+              <option value="revise">revise</option>
+              <option value="review">review</option>
+              <option value="polish">polish</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button id="preview-scope-btn" class="button secondary">计算生效规则包</button>
+        </div>
+        <div id="scope-preview-output" class="preview-output"></div>
+
+        <details class="sub-box">
+          <summary>登记论文档案（Paper Profile）</summary>
+          <form id="paper-profile-form">
+            <div class="form-pair">
+              <div>
+                <label for="prof-id">论文标识 *</label>
+                <input id="prof-id" required placeholder="如 icml-2026-draft">
+              </div>
+              <div>
+                <label for="prof-title">标题</label>
+                <input id="prof-title" placeholder="论文简称或题目">
+              </div>
+            </div>
+            <div class="form-triple">
+              <div>
+                <label for="prof-type">研究类型</label>
+                <input id="prof-type" placeholder="theory / empirical">
+              </div>
+              <div>
+                <label for="prof-venue">目标刊会</label>
+                <input id="prof-venue" placeholder="如 IEEE-TIT">
+              </div>
+              <div>
+                <label for="prof-article">文章体裁</label>
+                <input id="prof-article" placeholder="letter / full">
+              </div>
+            </div>
+            <div class="actions-row">
+              <button type="submit" class="button secondary">保存论文档案</button>
+            </div>
+          </form>
+          <div id="paper-profile-list" class="micro-list"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>待审提案与讨论 <span id="proposal-count" class="count">0</span></h2>
+        <p class="micro">提案在明确批准精确哈希之前不会进入规则上下文。</p>
+        <div id="proposal-list" class="stack-list">
+          <p class="empty">当前没有待审提案。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="card spaced-top">
+      <h2>已归档规则知识库 <span id="kb-rule-count" class="count">0</span></h2>
+      <div id="kb-rule-list" class="stack-list">
+        <p class="empty">暂无规则记录。</p>
+      </div>
+    </section>
+  </section>
+
+  <!-- 4. 技术设计 -->
+  <section id="design" class="page hidden">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">ARCHITECTURE &amp; ENGINEERING TRADEOFFS</p>
+        <h1>不是让几个模型轮流说一遍。</h1>
+        <p class="lead">主编按需路由、并行查证、类型化结构交接、独立复核闭环与审批制长期记忆。</p>
+      </div>
+      <span class="design-tag">应用层多专家编排 · 非参数级 MoE</span>
+    </div>
+
+    <div class="design-intro">
+      <h2>核心问题与架构定位</h2>
+      <p>单轮长对话容易把批评、改写、事实核对与作者偏好混在一起：改完后不知道是否解决了具体意见，局部特例也容易污染后续论文。PaperRule 使用小型确定性 Python 编排（无额外框架依赖）将职责、上下文与状态持久化清晰拆开。</p>
+    </div>
+
+    <div class="architecture" aria-label="系统协作流程图">
+      <div class="flow-node main-node"><b>主编路由</b><span>任务目标 → 决定是否查证</span></div>
+      <span class="arrow">→</span>
+      <div class="parallel-nodes">
+        <div class="flow-node"><b>审稿专家</b><span>规则 + 导师意见 + 原稿</span></div>
+        <div class="flow-node optional"><b>文献专家 · 按需并行</b><span>本地 BM25 检索片段</span></div>
+      </div>
+      <span class="arrow">→</span>
+      <div class="flow-node main-node"><b>主编裁决</b><span>去重合并 · 选定改稿范围</span></div>
+      <span class="arrow">→</span>
+      <div class="flow-node"><b>写作 ⇄ 复核</b><span>独立核对（无写作辩护）</span></div>
+      <span class="arrow">→</span>
+      <div class="flow-node"><b>作者与规则记忆</b><span>采用 / 撤销 / 哈希审批入库</span></div>
+    </div>
+
+    <div class="design-grid">
+      <article>
+        <span class="card-number">01 / ORCHESTRATION</span>
+        <h2>应用层条件路由与并行控制</h2>
+        <p>由模型在 <code>Route</code> / <code>EditPlan</code> / <code>Verdict</code> 中判断 <code>use_evidence</code>、去重取舍与 <code>next_action</code>；纯审稿不进入写作，纯润色或无材料时跳过文献专家，审查阶段通过 <code>ThreadPoolExecutor</code> 并行且支持单边失败断点续跑。</p>
+        <div class="tradeoff"><b>取舍</b> 借鉴 MoE 按需激活思想但不训练路由网络；多一次路由与复核调用，换取可解释范围控制与局部修复。</div>
+        <code>src/paperrule/studio/runtime.py · TeamService._pipeline</code>
+      </article>
+      <article>
+        <span class="card-number">02 / CONTEXT &amp; SCHEMA</span>
+        <h2>角色隔离上下文与结构化输出</h2>
+        <p>不共享整段聊天历史：<code>packet()</code> 为每个阶段组装最小输入字段，复核专家不看写作专家的自我解释（<code>rationale</code>）；与模型通信采用 Responses API <code>strict: true</code> JSON Schema（非 Function Calling）。</p>
+        <div class="tradeoff"><b>取舍</b> 紧凑字段降低干扰，但字段裁剪过窄时可能遗漏背景，因此工作台公开每次调用的精确字段与字符数。</div>
+        <code>src/paperrule/studio/context.py · packet</code>
+      </article>
+      <article>
+        <span class="card-number">03 / RETRIEVAL &amp; MEMORY</span>
+        <h2>本地 BM25 检索与权威规则记忆</h2>
+        <p>资料检索采用混合英文词项与中文二元字切的 Okapi BM25；长期写作规则由 <code>MemoryStore</code> + <code>Governance</code> 统一托管，按论文/章节/任务及覆盖关系解析，新增与修改须经哈希确认。</p>
+        <div class="tradeoff"><b>取舍</b> 词面检索无需向量数据库或外网调用，对同义改写敏感，因此定位为可审计片段召回而非语义证明器。</div>
+        <code>src/paperrule/retrieval/bm25.py · search</code>
+      </article>
+      <article>
+        <span class="card-number">04 / FEEDBACK &amp; EVAL</span>
+        <h2>复核闭环、作者主权与对照评测</h2>
+        <p>复核未闭合或命中公式/引用/数值变动警报时退回写作专家（默认 1–3 轮上限）；缺事实数据时交还作者而不编造。作者采用前原稿不可变，采用后支持一键撤销。</p>
+        <div class="tradeoff"><b>取舍</b> 分离「流程状态机检查」与「真实模型 A/B 盲评」，明确记录不同计算预算下的耗时与 tokens。</div>
+        <code>src/paperrule/studio/context.py · editorial_checks</code>
+      </article>
+    </div>
+
+    <section class="design-detail">
+      <div>
+        <p class="eyebrow">END-TO-END TRACE EXAMPLE</p>
+        <h2>一条意见如何走完闭环（合成示例 L3）</h2>
+        <p>针对原稿第 3 行「现有研究均未考虑辅助视角的传输开销」，审稿专家与并行文献专家分别从规则边界和 BM25 片段指出全称判断过度；主编在 <code>EditPlan</code> 中合并重复项，只保留 <code>evidence-1</code> 交给写作专家生成单一 <code>Patch</code>；复核专家独立对照原稿与候选稿给出 <code>Closure(resolved)</code>；作者采用后再决定是否将经验提炼为需哈希审批的长期规则。</p>
+      </div>
+      <pre>Issue (reviewer-2 &amp; evidence-1 @ L3)
+  quote: "现有研究均未考虑辅助视角的传输开销。"
+           ↓
+Disposition (Editor)
+  reviewer-2 → dismiss (同位置重复合并)
+  evidence-1 → address (收窄为本文双路受限码率设置)
+           ↓
+Patch (Writer @ L3)
+  before → after · issue_ids: ["evidence-1"]
+           ↓
+Closure (Verifier, without writer rationale)
+  evidence-1 → resolved · next_action: "accept"</pre>
+    </section>
+
+    <section class="source-section">
+      <div class="panel-heading">
+        <div>
+          <h2>查看当前运行包的关键源码</h2>
+          <p class="micro">实时调用 <code>inspect.getsource</code> 从当前安装的 <code>paperrule</code> 模块读取。</p>
+        </div>
+        <button id="load-source" class="button secondary">加载关键代码</button>
+      </div>
+      <div id="source-cards"></div>
+    </section>
+  </section>
+
+  <!-- 5. 对照评测 -->
+  <section id="evaluation" class="page hidden">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">REPRODUCIBLE EVALUATION</p>
+        <h1>把流程确定性与改稿质量分开评测。</h1>
+        <p class="lead">统一对比单次请求基线与多专家协作，并复用规则回归测试集验证规则演进稳定性。</p>
+      </div>
+      <span id="live-eval-badge" class="design-tag">真实模型对照：未运行</span>
+    </div>
+
+    <div class="evaluation-grid">
+      <article class="eval-card">
+        <span class="card-number">BASELINE</span>
+        <h2>单次模型改写（Single Call）</h2>
+        <p>单次 Responses API 请求同时完成审稿与改写，输入相同的原稿、适用规则与本地材料。</p>
+        <ul>
+          <li>延迟与调用次数最低，作为验证多专家价值的基线。</li>
+          <li>同样强制行级补丁与事实保留约束。</li>
+        </ul>
+      </article>
+      <article class="eval-card accent">
+        <span class="card-number">PAPERRULE STUDIO</span>
+        <h2>多专家协作与复核（Multi-Agent）</h2>
+        <p>主编路由、并行核对、意见合并、写作改稿与无自辩独立复核。</p>
+        <ul>
+          <li>完整记录每次阶段调用、字符量、tokens 与失败/退回样本。</li>
+          <li>与单次请求计算预算不同，评估时对照呈现成本与盲评得分。</li>
+        </ul>
+      </article>
+    </div>
+
+    <section class="eval-method">
+      <h2>盲评五项维度（1–5 分）</h2>
+      <div class="rubric">
+        <div><b>事实保真</b><span>是否保留研究设置、公式与已有数值？</span></div>
+        <div><b>问题解决</b><span>选定审稿意见是否真正落实？</span></div>
+        <div><b>表达承接</b><span>段落动机与逻辑衔接是否自然？</span></div>
+        <div><b>范围遵守</b><span>是否克制在任务要求的局部范围内？</span></div>
+        <div><b>整体可用性</b><span>作者能否直接采用或少改即用？</span></div>
+      </div>
+    </section>
+
+    <section class="eval-method">
+      <h2>离线协作状态机验证 &amp; 开发案例集</h2>
+      <div id="eval-offline-summary" class="eval-box">
+        <p class="micro">正在加载离线评测摘要…</p>
+      </div>
+      <pre class="cmd-block">python evals/team_offline.py --output evals/reports/team-offline.json
+python evals/team_http.py --output .test-tmp/team-http.json
+# 配置 PAPERRULE_API_KEY 与 PAPERRULE_MODEL 并明确授权后运行真实 A/B 盲评：
+python evals/team_live.py --output reports/team-live --confirm-remote</pre>
+    </section>
+
+    <section class="eval-method">
+      <div class="panel-heading compact zero-pad">
+        <div>
+          <h2>规则回归测试（Memory Regression）</h2>
+          <p class="micro">使用 <code>MemoryStore</code> 中保存的回归案例检查当前生效规则的行为是否稳定。</p>
+        </div>
+        <div class="actions-row">
+          <input id="reg-paper-filter" placeholder="按论文筛选（留空为全部）" class="compact-input">
+          <button id="run-regression-btn" class="button secondary">运行规则回归测试</button>
+        </div>
+      </div>
+      <div id="regression-output" class="eval-box">
+        <p class="micro">点击「运行规则回归测试」查看最新通过 / 失败 / 未审查统计。</p>
+      </div>
+    </section>
+  </section>
+
+  <footer>
+    <span>PaperRule · 多专家科研写作智能体与规则记忆工作台</span>
+    <a href="/legacy/" id="legacy-link">原版规则工作台 (/legacy/) ↗</a>
+  </footer>
+</main>
+
+<dialog id="memory-dialog">
+  <form id="memory-form">
+    <p class="eyebrow">RULE PROPOSAL</p>
+    <h2 id="dialog-heading">发起规则提案</h2>
+    <p class="micro">所有新建、修订或停用都先生成提案与差异摘要，需明确确认内容哈希后才会生效。</p>
+
+    <div id="proposal-step-edit">
+      <div class="form-pair">
+        <div>
+          <label for="memory-id">规则标识</label>
+          <input id="memory-id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,100}">
+        </div>
+        <div>
+          <label for="memory-op">操作类型</label>
+          <select id="memory-op">
+            <option value="create">新建 (create)</option>
+            <option value="amend">修订 (amend)</option>
+            <option value="deactivate">停用 (deactivate)</option>
+          </select>
+        </div>
+      </div>
+      <label for="memory-title">简短标题</label>
+      <input id="memory-title" required>
+      <label for="memory-text">具体要求</label>
+      <textarea id="memory-text" rows="3" required></textarea>
+      <div class="form-pair">
+        <div>
+          <label for="memory-paper">适用论文（逗号分隔，留空为全局）</label>
+          <input id="memory-paper" placeholder="demo-paper">
+        </div>
+        <div>
+          <label for="memory-section">适用章节（逗号分隔，留空为全章节）</label>
+          <input id="memory-section" placeholder="Introduction">
+        </div>
+      </div>
+      <div class="form-pair">
+        <div>
+          <label for="memory-severity">级别</label>
+          <select id="memory-severity">
+            <option value="warn">建议 (warn)</option>
+            <option value="must">必须 (must)</option>
+          </select>
+        </div>
+        <div>
+          <label for="memory-pattern">离线固定词句检查（可选）</label>
+          <input id="memory-pattern" placeholder="例如：avoid: 显然">
+        </div>
+      </div>
+      <input id="memory-feedback-ids" type="hidden">
+      <div class="dialog-actions">
+        <button type="button" id="memory-close" class="button plain">取消</button>
+        <button type="submit" class="button primary">生成待审提案</button>
+      </div>
+    </div>
+
+    <div id="proposal-step-approve" class="hidden">
+      <div class="approval-preview">
+        <div><b>提案编号：</b><code id="prop-confirm-id"></code></div>
+        <div><b>内容哈希：</b><code id="prop-confirm-hash"></code></div>
+      </div>
+      <pre id="prop-confirm-diff" class="diff-box"></pre>
+      <div class="dialog-actions">
+        <button type="button" id="prop-keep-pending" class="button secondary">留在待审列表（稍后批准）</button>
+        <button type="button" id="prop-approve-now" class="button primary">确认内容并批准生效</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script src="/studio-static/studio.js" defer></script>
+</body>
+</html>

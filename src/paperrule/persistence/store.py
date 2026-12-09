@@ -212,10 +212,30 @@ class MemoryStore:
     def reviews(self) -> list[ReviewReport]:
         return self._all("reviews", ReviewReport)
 
+    def _agent_directory(self, feedback_id: str) -> Path:
+        folder = self.root / "cache" / "agent-runs" / identifier(feedback_id)
+        if not folder.resolve().is_relative_to(self.root):
+            raise ValueError("Agent run path escapes memory")
+        return folder
+
+    def save_agent_run(self, feedback_id: str, report: dict) -> None:
+        folder = self._agent_directory(feedback_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.write_json_record(folder, report["run_id"], report)
+
+    def agent_runs(self, feedback_id: str) -> list[dict]:
+        records = [json.loads(path.read_text(encoding="utf-8"))
+                   for path in self._agent_directory(feedback_id).glob("*.json")
+                   if path.resolve().is_relative_to(self.root)]
+        return sorted(records, key=lambda row: (row["created_at"], row["run_id"]), reverse=True)
+
     def write_json(self, folder: str, key: str, value: dict) -> None:
         identifier(folder)
         self.initialize()
-        path = self.root / folder / (identifier(key) + ".json")
+        self.write_json_record(self.root / folder, key, value)
+
+    def write_json_record(self, folder: Path, key: str, value: dict) -> None:
+        path = folder / (identifier(key) + ".json")
         path.parent.mkdir(exist_ok=True)
         if not path.resolve().is_relative_to(self.root):
             raise ValueError("Path escapes memory")

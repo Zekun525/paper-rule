@@ -1,7 +1,39 @@
-# Testing
+# Testing & Verification
 
-Run `pytest -q` for offline governance, scope filtering, API, ingestion, provider, paper-workspace, and web-serving tests. Tests use temporary directories and synthetic content. Install the package with `python -m pip install -e ".[dev,ingest]"`, then run `python -m ruff check src tests scripts`.
+All tests run cleanly offline using synthetic data, deterministic `DemoExperts` fixtures, and mocked `httpx` transports.
 
-The frontend uses `npm ci`, `npm run typecheck`, and `npm run build` from `frontend/`. The repeatable browser workflow is `npm run test:e2e`; it starts a disposable local memory, serves the built app, exercises synthetic import -> discussion -> approval -> history -> regression, and shuts the test server down with a test-only token. Chromium is downloaded into the workspace when needed.
+## Automated Test Suite
 
-The browser workflow is deterministic and does not measure real model accuracy. Semantic-provider-unavailable results remain explicitly unavailable. Historical secret scanning and a clean-machine installation rehearsal are still release checks to repeat before publishing a new release.
+On Linux/macOS:
+
+```bash
+pytest -q
+```
+
+On Windows PowerShell (ensuring Git bare fixtures default to `main` matching `GitSync.init()`):
+
+```powershell
+$env:GIT_CONFIG_COUNT = "1"
+$env:GIT_CONFIG_KEY_0 = "init.defaultBranch"
+$env:GIT_CONFIG_VALUE_0 = "main"
+python -m pytest -q
+```
+
+`tests/test_codex_installation.py` exercises optional POSIX directory symlinks and is automatically skipped on standard Windows environments where symlink privilege is restricted.
+
+## Static Analysis, Evals & Packaging Smoke
+
+```bash
+ruff check src tests scripts evals setup.py
+node --check src/paperrule/studio_web/studio.js
+python evals/team_offline.py --output evals/reports/team-offline.json
+python evals/team_http.py --output .test-tmp/team-http.json
+python scripts/privacy_check.py
+python scripts/history_privacy_check.py
+```
+
+For clean wheel packaging and CLI smoke verification:
+
+```bash
+python scripts/wheel_smoke.py dist/paperrule-0.3.0-py3-none-any.whl --temporary-root .test-tmp
+```

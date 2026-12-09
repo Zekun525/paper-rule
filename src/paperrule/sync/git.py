@@ -13,9 +13,14 @@ class GitSync:
         self.root = root.resolve()
 
     def run(self, *args: str, check: bool = True) -> str:
-        result = subprocess.run(["git", "-c", "core.hooksPath=", *args], cwd=self.root,
-                                text=True, encoding="utf-8", errors="replace",
-                                capture_output=True, check=False, timeout=30)
+        try:
+            result = subprocess.run(["git", "-c", "core.hooksPath=", *args], cwd=self.root,
+                                    text=True, encoding="utf-8", errors="replace",
+                                    capture_output=True, check=False, timeout=30)
+        except FileNotFoundError:
+            raise SyncError(
+                "Git executable was not found on PATH. Install Git for Windows (or add git to PATH) and retry."
+            ) from None
         if check and result.returncode:
             raise SyncError(result.stderr.strip() or result.stdout.strip())
         return result.stdout.strip()

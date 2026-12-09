@@ -1,0 +1,210 @@
+{
+  "generated_at": "2026-12-09T09:41:08.611202+00:00",
+  "scope": "deterministic coordination tests, not LLM-quality evaluation",
+  "passed": 13,
+  "total": 13,
+  "real_model_called": false,
+  "cases": [
+    {
+      "case": "revision",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 6,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "review_only",
+      "passed": true,
+      "status": "review_complete",
+      "expert_calls": 4,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer"
+      ],
+      "rounds": 0,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "polish",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 5,
+      "roles": [
+        "editor",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 2
+    },
+    {
+      "case": "no_references",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 5,
+      "roles": [
+        "editor",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 3
+    },
+    {
+      "case": "clean_manuscript",
+      "passed": true,
+      "status": "review_complete",
+      "expert_calls": 4,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer"
+      ],
+      "rounds": 0,
+      "model_calls": 0,
+      "issues": 0
+    },
+    {
+      "case": "return_once",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 8,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 2,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "round_limit",
+      "passed": true,
+      "status": "needs_author",
+      "expert_calls": 8,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 2,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "ask_author",
+      "passed": true,
+      "status": "needs_author",
+      "expert_calls": 6,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "resume_after_error",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 7,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "parallel_partial_recovery",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 7,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "author_feedback",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 6,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "accept_and_undo",
+      "passed": true,
+      "status": "undone",
+      "expert_calls": 6,
+      "roles": [
+        "editor",
+        "evidence",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 4
+    },
+    {
+      "case": "approved_memory_rule",
+      "passed": true,
+      "status": "awaiting_author",
+      "expert_calls": 5,
+      "roles": [
+        "editor",
+        "reviewer",
+        "verifier",
+        "writer"
+      ],
+      "rounds": 1,
+      "model_calls": 0,
+      "issues": 1
+    }
+  ]
+}

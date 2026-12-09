@@ -5,6 +5,7 @@ import { label } from './types';
 import { RuleEditor } from './RuleEditor';
 import { OneOffDraft } from './OneOffDraft';
 import { FeedbackAnalysis } from './FeedbackAnalysis';
+import { FeedbackAgent } from './FeedbackAgent';
 import { RevisionPairEvidence, RevisionPairImport, sourceRoleLabel } from './RevisionPairs';
 import { classifications, currentClassification, FeedbackCorrection, SourceTranscription } from './FeedbackEvidence';
 
@@ -83,6 +84,8 @@ export function Sources({ sources, feedback, papers, reload, create, run, busy }
           </article>)}
           <FeedbackCorrection item={item} busy={busy} reload={reload} run={run} />
           <FeedbackAnalysis key={item.id + item.sha256} item={item}
+            busy={busy} run={run} draft={setDraft} />
+          <FeedbackAgent key={'agent-' + item.id + item.sha256} item={item}
             busy={busy} run={run} draft={setDraft} />
           {oneOff && <p>此意见已确认是一次性修改，不会据此创建长期规则。</p>}
           {oneOff && <OneOffDraft key={item.sha256} item={item} papers={papers}

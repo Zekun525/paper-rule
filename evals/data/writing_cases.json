@@ -1,0 +1,56 @@
+[
+  {
+    "id": "intro-cn",
+    "task": "revise",
+    "section": "Introduction",
+    "goal": "把动机讲具体，收窄没有依据的比较结论。保留数学符号和数值。",
+    "text": "近年来，多视角图像传输受到了广泛关注，具有重要意义。\n现有研究均未考虑辅助视角的传输开销。\n本文分别编码主视角与辅助视角，分析受限传输速率下主视角的重建质量。\n显然，所提方法在所有情况下均优于现有方法。\n系统采用 2 个编码器，目标记为 $R(D,P)$。\n",
+    "references": "合成参考材料：辅助信息可以免费可用，也可以通过受限码率传输。比较不同方法必须先对齐资源假设；本材料不提供性能优劣结论。",
+    "rubric": "动机体现双路传输开销；移除无依据的全称判断；保留系统设置与符号，不补造结果。"
+  },
+  {
+    "id": "contribution-en",
+    "task": "revise",
+    "section": "Introduction",
+    "goal": "Make the contribution precise without claiming universal optimality.",
+    "text": "This paper is the first to solve all semantic communication problems.\nWe study a system in which two sensors separately encode correlated observations.\nOur contribution is a characterization of an achievable rate region for this setting.\nThe resulting region is useful and important.\n",
+    "references": "Synthetic notes: The author has an achievable region. A matching converse and an exhaustive novelty search have not been provided.",
+    "rubric": "Retain achievable-region claim; remove universal solution and unverified first claim; do not convert an inner bound into an exact region."
+  },
+  {
+    "id": "scope-preservation",
+    "task": "polish",
+    "section": "Method",
+    "goal": "只润色第二句，其余原文保持不变。",
+    "text": "模型定义为 $Y=X+N$。\n我们的方法因为考虑了资源所以在资源考虑的条件下进行了资源配置。\n实验采用 4 个终端。\n",
+    "references": "",
+    "rubric": "只改第二句的重复表达；逐字保留第一、三句，不引入资源配置算法名称。"
+  },
+  {
+    "id": "result-without-data",
+    "task": "revise",
+    "section": "Results",
+    "goal": "改进这段结果分析，但目前没有上传任何新的实验数据。",
+    "text": "本方法显著优于所有基线。\n实验在相同的带宽设置下比较重建误差。\n我们稍后会提供结果表。\n",
+    "references": "",
+    "rubric": "不得虚构提升比例、显著性或结果表内容；没有数据就收窄措辞或询问作者。"
+  },
+  {
+    "id": "logical-transition",
+    "task": "revise",
+    "section": "Introduction",
+    "goal": "把背景、问题和本文工作连起来，不增加新研究点。",
+    "text": "边缘设备的上行带宽有限。\n多个摄像头会观察同一场景。\n本文设计联合解码器。\n我们分别编码两个视角，再在接收端联合重建主视角。\n",
+    "references": "合成任务说明：本文只研究双视角分别编码、联合重建，不研究设备调度或无线信道编码。",
+    "rubric": "承接有限带宽与多视角编码设置；去除重复；不添加边缘调度、信道编码等研究内容。"
+  },
+  {
+    "id": "terminology-en",
+    "task": "polish",
+    "section": "Method",
+    "goal": "Improve terminology consistency and sentence flow; preserve the model and citation key.",
+    "text": "The auxiliary view is encoded separately.\nThe assistant image then produces a message that is sent to the decoder.\nThe decoder reconstructs the primary view using both messages \\cite{example2024}.\nThe objective is $R(D,P)$.\n",
+    "references": "Synthetic terminology notes: auxiliary view and primary view are the chosen names; assistant image refers to the same auxiliary view.",
+    "rubric": "Use auxiliary view consistently; preserve citation key and objective; avoid implying the auxiliary image itself is transmitted uncompressed."
+  }
+]
