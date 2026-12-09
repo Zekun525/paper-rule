@@ -1,98 +1,105 @@
-# Installation / 安装指南
+# Installation & Launch Guide
 
-## Windows ZIP / 解压启动
+PaperRule requires **Python >= 3.12** and **Git** on `PATH` (for private Git-backed rule memory sync). Node.js 20+ is only needed when rebuilding the optional legacy React workbench (`frontend/`).
 
-需要 64 位 Python 3.12 和 Git for Windows。将完整 ZIP 解压到有写权限的目录，双击 `Start PaperRule.cmd`。首次启动使用 ZIP 内的文件离线安装依赖，并在本机浏览器打开工作台。使用时保留启动窗口，按 Ctrl+C 可停止应用。默认私有记忆在程序目录旁的 `paperrule-private-memory`，更新时请保留该目录。
+## 1. Local Development Install
 
-The Windows ZIP requires 64-bit Python 3.12 and Git for Windows. Extract the complete ZIP to a writable folder and double-click `Start PaperRule.cmd`. The launcher installs the bundled dependencies offline and opens your local browser. Keep the launcher window open while using the app. Preserve the adjacent `paperrule-private-memory` folder when upgrading.
+```bash
+git clone https://github.com/Zekun525/paper-rule.git
+cd paper-rule
+python -m venv .venv
+```
 
-首版 ZIP 可离线导入纯文本和粘贴意见。如需导入 PDF 或 Word，请参照下文安装可选文档解析依赖。The ZIP supports the text workflow offline. PDF and Word import need the optional `ingest` dependencies described below.
+Activate the virtual environment and install dependencies:
 
-If Python is already installed but the launcher cannot find it, set `PAPERRULE_PYTHON` to the full path of your Python 3.12 `python.exe` in the terminal before running `Start PaperRule.cmd`.
+- **macOS / Linux:**
+  ```bash
+  source .venv/bin/activate
+  pip install -e ".[dev,ingest]"
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  .venv\Scripts\Activate.ps1
+  pip install -e ".[dev,ingest]"
+  ```
 
-PaperRule targets Windows desktop. Installation instructions and acceptance checks cover Windows; mobile, macOS and Linux are outside the requested delivery scope.
+Optional extras:
+- `ingest`: adds `PyMuPDF` and `python-docx` for `.pdf` and `.docx` manuscript/reference uploads in the workbench.
+- `dev`: adds `pytest`, `ruff`, and `build`.
 
-本项目以 Windows 电脑为交付目标，安装说明和验收均以 Windows 为准，不安排手机端、macOS 或 Linux 的适配与验收。
+## 2. Launching the Workbench
 
-PaperRule requires Python 3.12 or newer and Git. A distribution wheel includes the production web application; users installing that wheel do not need Node.js. Building from source additionally requires Node.js 22.12 or newer in the Node 22 series and npm.
+### Integrated Studio Web UI (`/` + `/showcase` + `/legacy/`)
 
-请将公开程序与私有记忆分开保存。安装包包含网页；从源码开发时才需要构建网页。下面所有命令均在你自行选择的项目目录执行，不需要全局安装 Python 依赖。AI 未配置时可使用人工编辑和审批，语义审查不会因此显示为已完成。
+```bash
+paperrule app --open
+```
 
-## Install a distribution wheel
+Or bind explicitly without launching a browser (`serve` is an alias for `app`):
 
-Use the wheel from a verified release or a successful distribution CI artifact. Availability of a release and passing operating-system checks must be verified separately; a local wheel build does not establish either.
+```bash
+paperrule serve --host 127.0.0.1 --port 8765
+```
 
-Place paperrule-0.1.0-py3-none-any.whl in your chosen application directory. Git must already be available on PATH. The ingest extra installs PDF and DOCX parsers.
+- The CLI prints the tokenized local-owner URL (`http://127.0.0.1:8765/#owner_token=...`).
+- Opening that URL exchanges the fragment token via `POST /api/session` into an `HttpOnly` session cookie + `X-CSRF-Token` and strips the token from the browser URL bar.
+- `/showcase` opens directly on the Architecture & Tradeoffs inspector; `/legacy/` serves the classic React rules console when `frontend/dist` (or bundled `paperrule/web`) is built.
+- `paperrule` defaults to **offline deterministic demo mode**—remote LLM requests require configured credentials and per-run `consent_to_remote=true`.
 
-### Windows PowerShell
+### Offline CLI Demo & Legacy Migration
 
-    python -m venv .venv
-    ./.venv/Scripts/python.exe -m pip install "./paperrule-0.1.0-py3-none-any.whl[ingest]"
-    $env:PAPERRULE_MEMORY = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path "../paperrule-private-memory"))
-    ./.venv/Scripts/paperrule.exe init --workspace $env:PAPERRULE_MEMORY
-    ./.venv/Scripts/paperrule.exe app
+Run the deterministic five-specialist demonstration without any web browser or API key:
 
-Open the complete localhost link printed by paperrule app, including its owner_token fragment. The browser exchanges this local access capability for an HttpOnly session cookie and removes the fragment from its address bar. Keep this link private. A new service process generates a new capability; old browser sessions then require the new link.
+```bash
+paperrule team-demo --scenario standard --output .tmp-demo
+paperrule team-demo --scenario rework --output .tmp-demo-rework
+```
 
-请点击启动终端打印的完整本机链接。首次打开会自动建立本机访问会话；重新启动服务后，请使用新链接。无需另设账户密码。服务只监听本机，网页写入和审批请求还需通过会话校验。
+Migrate data from a standalone v0.3 `agent.sqlite3` database into PaperRule's unified `MemoryStore` + `StudioStore`:
 
-The application binds to 127.0.0.1. Keep the terminal open while using it; Ctrl+C stops the service. Set PAPERRULE_MEMORY again in a new terminal before starting the application. Keep using the same private-memory directory to preserve your records.
+```bash
+paperrule migrate-agent --from /path/to/agent.sqlite3 --memory /path/to/memory --backup-dir /path/to/backups
+```
 
-## Build from source
+For compatibility with scripts referencing the standalone v0.3 entrypoint:
 
-Run these commands at the root of the checkout:
+```bash
+paperrule-agent team-demo --output .tmp-demo
+paperrule-agent serve --port 8765
+```
 
-    npm --prefix frontend ci --ignore-scripts
-    npm --prefix frontend run build
-    python -m venv .venv
+## 3. Optional Environment Variables (Live Models)
 
-On Windows:
+Copy `.env.example` as a reference when configuring your environment (PaperRule reads shell environment variables directly and never auto-loads `.env`):
 
-    ./.venv/Scripts/python.exe -m pip wheel . --no-deps --wheel-dir dist
-    ./.venv/Scripts/python.exe -m pip install "./dist/paperrule-0.1.0-py3-none-any.whl[ingest]"
+| Variable | Fallback | Purpose |
+| --- | --- | --- |
+| `PAPERRULE_MEMORY` | `PRA_MEMORY` | Override Git-backed `MemoryStore` root directory |
+| `PAPERRULE_STUDIO_DB` | — | Override SQLite workspace path (default: `<memory>/cache/studio.sqlite3`) |
+| `PAPERRULE_OWNER_TOKEN` | `PRA_OWNER_TOKEN` | Fixed localhost session secret instead of ephemeral startup token |
+| `PAPERRULE_API_KEY` | `PRA_API_KEY`, `OPENAI_API_KEY` | Bearer token for Responses API calls |
+| `PAPERRULE_MODEL` | `PRA_MODEL` | Default model ID for specialist stages |
+| `PAPERRULE_MODEL_<ROLE>` | `PRA_MODEL_<ROLE>` | Per-role override (`EDITOR`, `REVIEWER`, `EVIDENCE`, `WRITER`, `VERIFIER`) |
+| `PAPERRULE_BASE_URL` | `PRA_BASE_URL`, `OPENAI_BASE_URL` | Custom HTTPS Responses base URL (default `https://api.openai.com/v1`) |
+| `PAPERRULE_ALLOW_LOCAL_LLM` | `PRA_ALLOW_LOCAL_LLM` | Set to `1` to permit `http://localhost` / `127.0.0.1` Responses endpoints |
+| `PAPERRULE_WEB_ROOT` | — | Override static directory served at `/legacy/` |
 
-Then initialize the private memory and start the service using the Windows PowerShell commands above. A non-editable distribution build deliberately fails when the production web bundle is absent. Build the frontend before distributing the package.
+## 4. Building the Optional Legacy React Bundle & Wheel
 
-## Development installation
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
 
-Create the virtual environment in the checkout and install the development extras:
+To build a wheel that bundles both `studio_web` and the built `frontend/dist` (`paperrule/web`):
 
-Windows:
+```bash
+# macOS / Linux
+PAPERRULE_REQUIRE_LEGACY_WEB=1 python -m pip wheel . --no-deps --wheel-dir dist
 
-    ./.venv/Scripts/python.exe -m pip install -e ".[dev,ingest]"
-
-Build the frontend before opening the normal application. Editable installs permit backend development without a built bundle; the root page then explains that the web application is unavailable. The editable install is not evidence that a distributable wheel contains the webpage.
-
-## First use with synthetic feedback
-
-1. Set PAPERRULE_MEMORY and initialize the separate private-memory directory.
-2. Start the app and open its printed localhost URL.
-3. In 来源与意见, paste synthetic feedback such as “Explain the synthetic assumption before the claim.”
-4. Create a rule proposal, discuss or edit its wording and scope, then inspect the complete before/after contents in 审批中心.
-5. Explicitly approve the exact current proposal version. Saving feedback or chatting does not approve a rule.
-6. Check the rule in 规则知识库 and inspect its history. Add synthetic regression cases in 回归测试.
-
-AI configuration and private-remote synchronization are separate setup tasks. Manual mode preserves feedback and proposals. Unavailable semantic checks remain unreviewed; a working installation does not prove model accuracy. A public application repository must never be used as the remote for private papers or feedback.
-
-## Verify the wheel
-
-After building the wheel, install its dependencies and httpx in the chosen virtual environment. Create a temporary directory inside the checkout and run:
-
-Windows:
-
-    ./.venv/Scripts/python.exe -m pip install "./dist/paperrule-0.1.0-py3-none-any.whl" httpx
-    ./.venv/Scripts/python.exe -c "from pathlib import Path; Path('.test-tmp').mkdir(exist_ok=True)"
-    ./.venv/Scripts/python.exe scripts/wheel_smoke.py dist/paperrule-0.1.0-py3-none-any.whl --temporary-root .test-tmp
-
-The smoke check installs the exact wheel into a disposable target and starts an isolated Python process outside the source checkout. It verifies the imported package location, the bundled homepage and referenced assets, API availability, and private-file isolation. It reuses the invoking interpreter's dependencies and reports that limitation explicitly. Full first-machine onboarding, real-provider evaluation, and the remaining acceptance scenarios require their own evidence.
-
-## Troubleshooting
-
-- Missing webpage: for source builds, run the frontend build before building the wheel. For an installed distribution, inspect the wheel and use the wheel smoke check.
-- Installation rejects the dependency lock: use the committed package.json and package-lock.json together and npm ci. Do not silently upgrade dependencies.
-- Missing PDF or DOCX parser: install the ingest extra in the same virtual environment as PaperRule.
-- Records appear missing: check PAPERRULE_MEMORY before starting the application and select the directory used for initialization.
-- Git push fails: approved local changes remain available. Check the configured private remote and connectivity; synchronization failure does not mean local approval was lost.
-- AI is unavailable: keep editing proposals manually or configure a supported provider. Do not treat unavailable semantic review as a passed check.
-
-See the [release checklist](release-checklist.md) for publication checks and the [project README](../README.md) for the product overview.
+# Windows PowerShell
+$env:PAPERRULE_REQUIRE_LEGACY_WEB = "1"
+python -m pip wheel . --no-deps --wheel-dir dist
+```
